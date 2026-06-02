@@ -1,87 +1,45 @@
 # Football Analytics RAG Assistant
 
-A production-grade Retrieval-Augmented Generation (RAG) system for football analytics, powered by **Claude** (Anthropic) and **ChromaDB**. Ask natural language questions about match data, player performance, xT/xG metrics, and tactical patterns — and get analyst-quality answers grounded in real structured data.
+A RAG system for football analytics built with Claude (Anthropic) and ChromaDB. Ask natural language questions about match data, player performance, xT/xG metrics, and tactical patterns.
 
-Built by [Hrishikesh Handique](https://github.com/SilverKai13) — AI/ML Engineer specialising in sports analytics and production ML systems.
-
----
-
-## Demo
-
-**Sample questions the system answers:**
-
-> *"Which player had the highest xT across all matches?"*
-> → Retrieves season profiles + match performances, compares xT totals, ranks players with evidence.
-
-> *"How did Erling Haaland perform against Liverpool at Anfield?"*
-> → Pulls the specific match chunk, surfaces his restricted stats (2 shots, 0 goals, 5.2 rating), explains why.
-
-> *"Compare Arsenal's pressing intensity against City and Liverpool."*
-> → Retrieves tactical analysis chunks from both matches, compares PPDA values, draws tactical conclusions.
-
-> *"Who are the top 3 players by xG this season?"*
-> → Aggregates across season profile chunks, returns a ranked list with match context.
+Built by [Hrishikesh Handique](https://github.com/SilverKai13) — AI/ML Engineer focusing on sports analytics and production ML systems.
 
 ---
 
-## Architecture
+## What it does
+
+You can ask questions like:
+
+- *"Which player had the highest xT across all matches?"* — compares season profiles and match performances, ranks players with evidence
+- *"How did Erling Haaland perform against Liverpool at Anfield?"* — pulls the specific match, surfaces his stats (2 shots, 0 goals, 5.2 rating)
+- *"Compare Arsenal's pressing intensity against City and Liverpool."* — retrieves tactical chunks from both matches, compares PPDA values
+- *"Who are the top 3 players by xG this season?"* — aggregates across season profiles and returns a ranked list with context
+
+---
+
+## How it's structured
+
+The flow is straightforward: query comes in through Streamlit → hits a FastAPI backend → retrieves relevant chunks from ChromaDB → Claude generates an answer grounded in that data.
 
 ```
-User Query
-    │
-    ▼
-┌─────────────────────────────────────────────────────────┐
-│  Streamlit UI  (app/streamlit_app.py)                   │
-│  · Chat interface with source attribution               │
-│  · Sample questions sidebar                             │
-│  · Re-ingest button                                     │
-└────────────────────────┬────────────────────────────────┘
-                         │ HTTP (httpx)
-                         ▼
-┌─────────────────────────────────────────────────────────┐
-│  FastAPI Backend  (src/api/main.py)                     │
-│  · POST /chat     — main Q&A endpoint                   │
-│  · POST /ingest   — rebuild vector store                │
-│  · GET  /health   — liveness check                      │
-│  · GET  /stats    — knowledge base stats                │
-│  · DELETE /session/{id} — reset conversation            │
-└────────────────────────┬────────────────────────────────┘
-                         │
-          ┌──────────────┴──────────────┐
-          ▼                             ▼
-┌──────────────────┐         ┌──────────────────────┐
-│  RAG Chain       │         │  ChromaDB            │
-│  (src/rag/)      │         │  (local persistence) │
-│                  │◄────────│                      │
-│  · Question      │ top-k   │  · Match summaries   │
-│    condensation  │ chunks  │  · Tactical analysis │
-│  · Prompt build  │         │  · Player per-match  │
-│  · Claude API    │         │  · Season profiles   │
-│  · Conv. memory  │         │                      │
-└──────────────────┘         └──────────┬───────────┘
-                                        │ embeddings
-                                        ▼
-                             ┌──────────────────────┐
-                             │  sentence-transformers│
-                             │  all-MiniLM-L6-v2    │
-                             │  (runs locally, free) │
-                             └──────────────────────┘
+User Query → Streamlit UI → FastAPI → RAG Chain → Claude API
+                                    ↓
+                                ChromaDB (local)
+                                    ↓
+                            sentence-transformers embeddings
 ```
 
-### Key design decisions
+A few decisions worth explaining:
 
-| Decision | Rationale |
-|---|---|
-| **Local embeddings** (sentence-transformers) | No API cost per query; fast offline embedding |
-| **ChromaDB** (persistent, local) | Zero-infrastructure setup; cosine similarity; filterable metadata |
-| **Claude Haiku** (default) | Low latency, low cost for Q&A; swappable to Sonnet/Opus via env var |
-| **Rich chunk types** | 4 chunk types (match_summary, tactical, player_performance, season_profile) give the retriever precise granularity |
-| **Conversation memory** | Last 4 turns kept; question condensation turns follow-ups into standalone queries |
-| **FastAPI + Streamlit** | Clean separation between backend logic and UI; API is independently testable |
+- **Local embeddings** (`all-MiniLM-L6-v2`) — no API cost per query, works offline
+- **ChromaDB** — zero infrastructure needed, cosine similarity, filterable metadata
+- **Claude Haiku by default** — fast and cheap for Q&A; swap to Sonnet/Opus via env var
+- **4 chunk types** — `match_summary`, `tactical`, `player_performance`, `season_profile` — gives the retriever more precision
+- **Conversation memory** — keeps the last 4 turns; question condensation rewrites follow-ups as standalone queries
 
 ---
 
-## Project Structure
+## Project layout
 
 ```
 football-analytics-rag/
@@ -90,8 +48,8 @@ football-analytics-rag/
 │   └── players/           # Player season profiles + scouting notes
 ├── src/
 │   ├── ingestion/
-│   │   ├── loader.py      # Load JSON data files
-│   │   └── chunker.py     # Convert raw data → retrieval-optimised text chunks
+│   │   ├── loader.py      # Loads JSON data files
+│   │   └── chunker.py     # Converts raw data into retrieval-optimised chunks
 │   ├── embeddings/
 │   │   └── vectorstore.py # ChromaDB setup, upsert, similarity search
 │   ├── rag/
@@ -99,13 +57,13 @@ football-analytics-rag/
 │   │   ├── retriever.py   # Retrieval + context formatting
 │   │   └── chain.py       # RAG chain with conversation memory
 │   └── api/
-│       ├── main.py        # FastAPI application
-│       └── models.py      # Pydantic request/response models
+│       ├── main.py        # FastAPI app
+│       └── models.py      # Pydantic models
 ├── app/
 │   └── streamlit_app.py   # Chat UI
 ├── scripts/
-│   ├── ingest_data.py     # One-shot ingestion script
-│   └── test_queries.py    # End-to-end test suite
+│   ├── ingest_data.py     # One-shot ingestion
+│   └── test_queries.py    # End-to-end tests
 ├── Dockerfile.api
 ├── Dockerfile.app
 ├── docker-compose.yml
@@ -114,7 +72,7 @@ football-analytics-rag/
 
 ---
 
-## Quickstart
+## Getting started
 
 ### 1. Clone and install
 
@@ -122,11 +80,7 @@ football-analytics-rag/
 git clone https://github.com/SilverKai13/football-analytics-rag.git
 cd football-analytics-rag
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Mac/Linux:
-source .venv/bin/activate
-
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
@@ -134,10 +88,10 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# Edit .env and add your ANTHROPIC_API_KEY
+# Add your ANTHROPIC_API_KEY to .env
 ```
 
-Get a free API key at [console.anthropic.com](https://console.anthropic.com).
+Get one at [console.anthropic.com](https://console.anthropic.com).
 
 ### 3. Ingest the data
 
@@ -145,17 +99,17 @@ Get a free API key at [console.anthropic.com](https://console.anthropic.com).
 python scripts/ingest_data.py
 ```
 
-This embeds all match reports and player profiles into ChromaDB locally (~5 seconds).
+Embeds all match reports and player profiles into ChromaDB locally (~5 seconds).
 
-### 4. Start the API server
+### 4. Start the backend
 
 ```bash
 uvicorn src.api.main:app --reload
 ```
 
-API docs available at [http://localhost:8000/docs](http://localhost:8000/docs).
+API docs at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-### 5. Start the Streamlit UI
+### 5. Start the UI
 
 ```bash
 streamlit run app/streamlit_app.py
@@ -165,21 +119,21 @@ Open [http://localhost:8501](http://localhost:8501).
 
 ---
 
-## Docker (full stack)
+## Docker
 
 ```bash
 cp .env.example .env
-# Add your ANTHROPIC_API_KEY to .env
+# Add your ANTHROPIC_API_KEY
 
 docker-compose up --build
 ```
 
-- Streamlit UI → [http://localhost:8501](http://localhost:8501)
+- Streamlit → [http://localhost:8501](http://localhost:8501)
 - FastAPI → [http://localhost:8000/docs](http://localhost:8000/docs)
 
 ---
 
-## API Reference
+## API
 
 ### `POST /chat`
 
@@ -190,7 +144,6 @@ docker-compose up --build
 }
 ```
 
-Response:
 ```json
 {
   "answer": "Based on the season profile data...",
@@ -208,88 +161,73 @@ Response:
 ```
 
 ### `POST /ingest`
-Rebuilds the vector store from `data/`. Useful after adding new match data.
+Rebuilds the vector store from `data/`. Run this after adding new match data.
 
 ### `GET /stats`
 Returns vector store stats: total chunks, embedding model, persist directory.
 
 ### `DELETE /session/{session_id}`
-Clears the conversation history for a session.
+Clears conversation history for a session.
 
 ---
 
-## Data Schema
+## Data schema
 
-Each match file (`data/matches/match_XXX.json`) contains:
+Each match file in `data/matches/` contains:
 - Match metadata (date, competition, venue, score)
-- Narrative match summary and tactical analysis
+- Narrative summary and tactical analysis
 - Key moments (goals, red cards, saves)
-- Team-level statistics (possession, xG, shots, PPDA, press sequences)
-- Per-player performances (xG, xA, **xT**, passes, dribbles, sprint distance, rating)
+- Team stats (possession, xG, shots, PPDA, press sequences)
+- Per-player stats (xG, xA, xT, passes, dribbles, sprint distance, rating)
 
-Player profiles (`data/players/player_profiles.json`) contain:
+Player profiles in `data/players/player_profiles.json` contain:
 - Season aggregates (goals, assists, xG, xA, xT total, avg xT per game)
 - Scouting notes and key strengths
 - Physical and biographical attributes
 
-### Adding Your Own Data
+### Adding your own data
 
-1. Add match files to `data/matches/` following the existing JSON schema
+1. Drop match files into `data/matches/` following the existing JSON schema
 2. Add player profiles to `data/players/player_profiles.json`
-3. Run `python scripts/ingest_data.py --reset` to rebuild the vector store
+3. Re-run `python scripts/ingest_data.py --reset`
 
 ---
 
 ## Configuration
 
-All tuneable parameters via `.env`:
+All tuneable via `.env`:
 
 | Variable | Default | Description |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | required | Your Anthropic API key |
-| `CLAUDE_MODEL` | `claude-haiku-4-5-20251001` | LLM model (swap to Sonnet/Opus for richer answers) |
+| `CLAUDE_MODEL` | `claude-haiku-4-5-20251001` | Swap to Sonnet/Opus for richer answers |
 | `MAX_TOKENS` | `1024` | Max response tokens |
-| `TEMPERATURE` | `0.3` | LLM temperature (lower = more factual) |
-| `TOP_K_CHUNKS` | `6` | Number of chunks retrieved per query |
-| `EMBED_MODEL` | `all-MiniLM-L6-v2` | Sentence-transformers embedding model |
-| `API_BASE_URL` | `http://localhost:8000` | API URL for Streamlit to connect to |
+| `TEMPERATURE` | `0.3` | Lower = more factual |
+| `TOP_K_CHUNKS` | `6` | Chunks retrieved per query |
+| `EMBED_MODEL` | `all-MiniLM-L6-v2` | Sentence-transformers model |
+| `API_BASE_URL` | `http://localhost:8000` | API URL for the Streamlit frontend |
 
 ---
 
-## Tech Stack
+## Stack
 
-| Component | Technology |
-|---|---|
-| LLM | Claude Haiku (Anthropic) |
-| Embeddings | sentence-transformers (`all-MiniLM-L6-v2`) |
-| Vector store | ChromaDB (local persistent) |
-| Backend API | FastAPI + Uvicorn |
-| Frontend | Streamlit |
-| Containerisation | Docker + Docker Compose |
-| Language | Python 3.11 |
+- **LLM** — Claude Haiku (Anthropic)
+- **Embeddings** — sentence-transformers (`all-MiniLM-L6-v2`)
+- **Vector store** — ChromaDB (local persistent)
+- **Backend** — FastAPI + Uvicorn
+- **Frontend** — Streamlit
+- **Containers** — Docker + Docker Compose
+- **Language** — Python 3.11
 
 ---
 
-## Extending This Project
+## Where to take it next
 
-- **Add more leagues/seasons**: Drop new JSON files into `data/matches/` and re-ingest
-- **Swap to Sonnet/Opus**: Change `CLAUDE_MODEL` in `.env` for deeper analysis
-- **Connect to live data**: Replace the JSON loader with a StatsBomb, Opta, or Wyscout API client
-- **Add a PostgreSQL store**: Persist chat history across server restarts
-- **Deploy to cloud**: The Docker setup is ready for Railway, Render, or AWS ECS
-
----
-
-## About
-
-This project demonstrates end-to-end production RAG system design:
-- **Custom chunking strategy** optimised for sports data retrieval
-- **Rich metadata filtering** for precise retrieval by team, player, or match
-- **Multi-turn conversation** with automatic question condensation
-- **Source attribution** so every answer is traceable to its data
-- **Clean separation** between ingestion, retrieval, LLM, API, and UI layers
-
-Part of the PPA Intelligence portfolio — sports AI systems for professional football.
+- **More leagues/seasons** — drop JSON files into `data/matches/` and re-ingest
+- **Better answers** — switch `CLAUDE_MODEL` to Sonnet or Opus
+- **Live data** — replace the JSON loader with a StatsBomb, Opta, or Wyscout client
+- **Persistent chat history** — add a PostgreSQL store
+- **Cloud deployment** — the Docker setup works as-is on Railway, Render, or AWS ECS
 
 ---
 
